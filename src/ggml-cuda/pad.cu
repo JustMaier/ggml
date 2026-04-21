@@ -105,6 +105,20 @@ void ggml_cuda_op_pad(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
     const size_t s02 = nb02 / ggml_type_size(src0->type);
     const size_t s03 = nb03 / ggml_type_size(src0->type);
 
+    static int pad_call_idx = 0;
+    if (getenv("GGML_PAD_DIAG")) {
+        ++pad_call_idx;
+        fprintf(stderr,
+            "[pad #%d] src ne=[%lld,%lld,%lld,%lld] nb=[%zu,%zu,%zu,%zu] dst ne=[%lld,%lld,%lld,%lld] nb=[%zu,%zu,%zu,%zu] lp=[%d,%d,%d,%d] rp=[%d,%d,%d,%d] circ=%d src_p=%p dst_p=%p\n",
+            pad_call_idx,
+            (long long) src0->ne[0], (long long) src0->ne[1], (long long) src0->ne[2], (long long) src0->ne[3],
+            (size_t) src0->nb[0], (size_t) src0->nb[1], (size_t) src0->nb[2], (size_t) src0->nb[3],
+            (long long) dst->ne[0], (long long) dst->ne[1], (long long) dst->ne[2], (long long) dst->ne[3],
+            (size_t) dst->nb[0], (size_t) dst->nb[1], (size_t) dst->nb[2], (size_t) dst->nb[3],
+            lp0, lp1, lp2, lp3, rp0, rp1, rp2, rp3, circular, src0_d, dst_d);
+        fflush(stderr);
+    }
+
     pad_f32_cuda(src0_d, s00, s01, s02, s03, dst_d,
                  lp0, rp0, lp1, rp1, lp2, rp2, lp3, rp3,
                  dst->ne[0], dst->ne[1], dst->ne[2], dst->ne[3],

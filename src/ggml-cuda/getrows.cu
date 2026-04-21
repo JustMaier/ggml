@@ -2,6 +2,11 @@
 #include "dequantize.cuh"
 #include "convert.cuh"
 
+#include <vector>
+#include <climits>
+#include <stdio.h>
+#include <stdlib.h>
+
 template<int qk, int qr, dequantize_kernel_t dequantize_kernel, typename dst_t>
 static __global__ void k_get_rows(
         const void * __restrict__ src0, const int32_t * __restrict__ src1, dst_t * __restrict__ dst,
@@ -253,6 +258,30 @@ void ggml_cuda_op_get_rows(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
     GGML_ASSERT(src0->nb[0] == ggml_type_size(src0->type));
     GGML_ASSERT(src1->nb[0] == ggml_type_size(src1->type));
     GGML_ASSERT(dst->nb[0]  == ggml_type_size(dst->type));
+
+    if (getenv("GGML_GETROWS_DIAG")) {
+        const int n_idx = (int) (src1->ne[0] * src1->ne[1] * src1->ne[2] * src1->ne[3]);
+        std::vector<int32_t> indices(n_idx);
+        cudaError_t cpyerr = cudaMemcpyAsync(indices.data(), src1->data, n_idx * sizeof(int32_t), cudaMemcpyDeviceToHost, stream);
+        cudaStreamSynchronize(stream);
+        int32_t mn = INT32_MAX, mx = INT32_MIN, oob = 0;
+        for (int i = 0; i < n_idx; ++i) {
+            if (indices[i] < mn) mn = indices[i];
+            if (indices[i] > mx) mx = indices[i];
+            if (indices[i] < 0 || indices[i] >= (int32_t) src0->ne[1]) ++oob;
+        }
+        fprintf(stderr,
+            "[get_rows] name=%s src0_p=%p ne=[%lld,%lld,%lld,%lld] src1_p=%p n_idx=%d min=%d max=%d oob=%d (cpy_err=%d)\n",
+            dst->name ? dst->name : "?", src0->data,
+            (long long) src0->ne[0], (long long) src0->ne[1], (long long) src0->ne[2], (long long) src0->ne[3],
+            src1->data, n_idx, (int) mn, (int) mx, oob, (int) cpyerr);
+        if (n_idx <= 16) {
+            fprintf(stderr, "[get_rows]   indices=");
+            for (int i = 0; i < n_idx; ++i) fprintf(stderr, " %d", indices[i]);
+            fprintf(stderr, "\n");
+        }
+        fflush(stderr);
+    }
 
     get_rows_cuda(src0->data, src0->type, (const int32_t *) src1->data, dst->data, dst->type,
         ne00, nb01, nb02, nb03, ne10, ne11, ne12, nb10, nb11, nb12, nb1, nb2, nb3, stream);

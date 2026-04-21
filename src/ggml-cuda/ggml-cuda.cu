@@ -2627,6 +2627,23 @@ static void ggml_cuda_mul_mat_id(ggml_backend_cuda_context & ctx, ggml_tensor * 
 }
 
 static bool ggml_cuda_compute_forward(ggml_backend_cuda_context & ctx, struct ggml_tensor * dst) {
+    static int op_call_idx = 0;
+    static bool op_trace_enabled = (getenv("GGML_OP_TRACE") != nullptr);
+    if (op_trace_enabled) {
+        ++op_call_idx;
+        const ggml_tensor * s0 = dst->src[0];
+        const ggml_tensor * s1 = dst->src[1];
+        fprintf(stderr,
+            "[op #%d] %s name=%s dst ne=[%lld,%lld,%lld,%lld] src0=%s ne=[%lld,%lld,%lld,%lld] src1=%s ne=[%lld,%lld,%lld,%lld]\n",
+            op_call_idx, ggml_op_desc(dst), dst->name ? dst->name : "?",
+            (long long) dst->ne[0], (long long) dst->ne[1], (long long) dst->ne[2], (long long) dst->ne[3],
+            s0 ? ggml_type_name(s0->type) : "-",
+            s0 ? (long long) s0->ne[0] : 0, s0 ? (long long) s0->ne[1] : 0, s0 ? (long long) s0->ne[2] : 0, s0 ? (long long) s0->ne[3] : 0,
+            s1 ? ggml_type_name(s1->type) : "-",
+            s1 ? (long long) s1->ne[0] : 0, s1 ? (long long) s1->ne[1] : 0, s1 ? (long long) s1->ne[2] : 0, s1 ? (long long) s1->ne[3] : 0);
+        fflush(stderr);
+    }
+
     switch (dst->op) {
         case GGML_OP_ARGMAX:
             ggml_cuda_argmax(ctx, dst);
